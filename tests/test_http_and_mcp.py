@@ -57,7 +57,7 @@ def test_health_static_assets_and_security_headers(tmp_path: Path) -> None:
         assert "fonts.bunny.net" not in page.text
         assert "no-store" in page.headers.get("cache-control", "")
         assert page.headers.get("x-frame-options") == "DENY"
-        assert page.headers.get("referrer-policy") == "no-referrer"
+        assert page.headers.get("referrer-policy") == "same-origin"
         assert "default-src 'self'" in page.headers.get("content-security-policy", "")
 
         assert client.get("/favicon.svg").status_code == 200
@@ -100,6 +100,22 @@ def test_host_header_and_csrf_protection(tmp_path: Path) -> None:
         assert ok.status_code == 303
         # No flash token leaked in URL query string
         assert "?" not in ok.headers["location"]
+
+        # Origin: null is rejected without Sec-Fetch-Site: same-origin, allowed when same-origin + CSRF valid
+        null_bad = client.post(
+            "/mcp-settings/writes",
+            data={"csrf_token": csrf, "writes_enabled": "true"},
+            headers={"Origin": "null"},
+        )
+        assert null_bad.status_code == 403
+
+        null_same = client.post(
+            "/mcp-settings/writes",
+            data={"csrf_token": csrf, "writes_enabled": "true"},
+            headers={"Origin": "null", "Sec-Fetch-Site": "same-origin"},
+            follow_redirects=False,
+        )
+        assert null_same.status_code == 303
 
 
 def test_mcp_auth_cors_origin_and_rate_limit(tmp_path: Path) -> None:

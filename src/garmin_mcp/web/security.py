@@ -65,9 +65,13 @@ def verify_web_csrf(request: Request, submitted_token: str | None, settings: Set
 
     origin = request.headers.get("origin")
     if origin is not None:
-        normalized = normalize_http_origin(origin)
-        if not normalized or normalized not in allowed_origins:
-            return "Cross-origin form submission rejected."
+        if origin.strip().lower() == "null":
+            if sec_fetch_site != "same-origin":
+                return "Cross-origin form submission rejected."
+        else:
+            normalized = normalize_http_origin(origin)
+            if not normalized or normalized not in allowed_origins:
+                return "Cross-origin form submission rejected."
     else:
         referer = request.headers.get("referer")
         if referer is not None:
@@ -118,7 +122,7 @@ class WebSecurityMiddleware:
                 headers = MutableHeaders(scope=message)
                 headers.setdefault("X-Content-Type-Options", "nosniff")
                 headers.setdefault("X-Frame-Options", "DENY")
-                headers.setdefault("Referrer-Policy", "no-referrer")
+                headers.setdefault("Referrer-Policy", "same-origin")
                 if not is_static:
                     headers["Cache-Control"] = "no-store, max-age=0"
                     headers["Pragma"] = "no-cache"
