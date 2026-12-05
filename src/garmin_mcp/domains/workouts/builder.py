@@ -9,6 +9,7 @@ from typing import Any
 
 from garminconnect import exercises as garmin_exercises
 from garminconnect.workout import (
+    WEIGHT_UNIT_KILOGRAM,
     BaseWorkout,
     CadenceTarget,
     ConditionType,
@@ -31,10 +32,7 @@ from garminconnect.workout import (
     TargetType,
     WorkoutSegment,
     create_repeat_group,
-    create_strength_exercise_step,
-    create_strength_set,
-    create_strength_timed_set,
-    create_strength_timed_step,
+    create_strength_rest_step,
     speed_to_mps,
 )
 
@@ -437,6 +435,53 @@ def resolve_strength_exercise(block: StrengthBlockSpec) -> tuple[str, str, str]:
     raise WorkoutBuildError(f"Unknown Garmin strength exercise {query!r}. {hint}")
 
 
+def _build_strength_exercise_step(
+    *,
+    category: str,
+    step_order: int,
+    exercise_name: str,
+    weight_kg: float | None,
+    description: str | None,
+    reps: int | None = None,
+    duration_seconds: float | None = None,
+) -> ExecutableStep:
+    """Build a Garmin strength step with weightValue in kg (working around garminconnect 0.3.x *1000 bug)."""
+    extra: dict[str, Any] = {"category": category, "exerciseName": exercise_name}
+    if weight_kg is not None:
+        # Garmin workout-service expects weightValue directly in kg even though weightUnit carries factor=1000.0
+        extra["weightValue"] = float(weight_kg)
+        extra["weightUnit"] = dict(WEIGHT_UNIT_KILOGRAM)
+
+    if reps is not None:
+        end_condition: dict[str, Any] = {
+            "conditionTypeId": ConditionType.REPS,
+            "conditionTypeKey": "reps",
+            "displayOrder": 10,
+            "displayable": True,
+        }
+        end_val = float(reps)
+    elif duration_seconds is not None:
+        end_condition = {
+            "conditionTypeId": ConditionType.TIME,
+            "conditionTypeKey": "time",
+            "displayOrder": 2,
+            "displayable": True,
+        }
+        end_val = float(duration_seconds)
+    else:
+        raise WorkoutBuildError("Strength step requires reps or duration_seconds.")
+
+    return ExecutableStep(
+        stepOrder=step_order,
+        stepType=dict(_STEP_TYPE_META["interval"]),
+        endCondition=end_condition,
+        endConditionValue=end_val,
+        targetType=dict(_NO_TARGET),
+        description=description,
+        **extra,
+    )
+
+
 def _compile_strength_blocks(
     blocks: list[StrengthBlockSpec],
     *,
@@ -461,7 +506,7 @@ def _compile_strength_blocks(
         if block.reps is not None:
             if block.sets == 1:
                 compiled.append(
-                    create_strength_exercise_step(
+                    _build_strength_exercise_step(
                         category=category,
                         step_order=counter.next(),
                         reps=block.reps,
@@ -473,31 +518,24 @@ def _compile_strength_blocks(
                 est_seconds += block.reps * 4.0
             else:
                 group_order = counter.next()
+                ex_step = _build_strength_exercise_step(
+                    category=category,
+                    step_order=counter.next(),
+                    reps=block.reps,
+                    exercise_name=exercise_name,
+                    weight_kg=block.weight_kg,
+                    description=block.description,
+                )
                 if rest_seconds > 0:
-                    counter.next()
-                    counter.next()
-                    group = create_strength_set(
-                        category=category,
-                        step_order=group_order,
-                        sets=block.sets,
-                        reps=block.reps,
-                        rest_seconds=rest_seconds,
-                        exercise_name=exercise_name,
-                        weight_kg=block.weight_kg,
-                        description=block.description,
+                    rest_step = create_strength_rest_step(rest_seconds, counter.next())
+                    group = create_repeat_group(
+                        block.sets,
+                        [ex_step, rest_step],
+                        group_order,
+                        skip_last_rest_step=True,
                     )
-                    group.skipLastRestStep = True
                     est_seconds += block.sets * (block.reps * 4.0) + (block.sets - 1) * rest_seconds
                 else:
-                    ex_order = counter.next()
-                    ex_step = create_strength_exercise_step(
-                        category=category,
-                        step_order=ex_order,
-                        reps=block.reps,
-                        exercise_name=exercise_name,
-                        weight_kg=block.weight_kg,
-                        description=block.description,
-                    )
                     group = create_repeat_group(block.sets, [ex_step], group_order)
                     est_seconds += block.sets * (block.reps * 4.0)
                 compiled.append(group)
@@ -511,7 +549,7 @@ def _compile_strength_blocks(
             dur_sec = parse_duration_seconds(block.duration)
             if block.sets == 1:
                 compiled.append(
-                    create_strength_timed_step(
+                    _build_strength_exercise_step(
                         category=category,
                         step_order=counter.next(),
                         duration_seconds=dur_sec,
@@ -523,31 +561,24 @@ def _compile_strength_blocks(
                 est_seconds += dur_sec
             else:
                 group_order = counter.next()
+                ex_step = _build_strength_exercise_step(
+                    category=category,
+                    step_order=counter.next(),
+                    duration_seconds=dur_sec,
+                    exercise_name=exercise_name,
+                    weight_kg=block.weight_kg,
+                    description=block.description,
+                )
                 if rest_seconds > 0:
-                    counter.next()
-                    counter.next()
-                    group = create_strength_timed_set(
-                        category=category,
-                        step_order=group_order,
-                        sets=block.sets,
-                        duration_seconds=dur_sec,
-                        rest_seconds=rest_seconds,
-                        exercise_name=exercise_name,
-                        weight_kg=block.weight_kg,
-                        description=block.description,
+                    rest_step = create_strength_rest_step(rest_seconds, counter.next())
+                    group = create_repeat_group(
+                        block.sets,
+                        [ex_step, rest_step],
+                        group_order,
+                        skip_last_rest_step=True,
                     )
-                    group.skipLastRestStep = True
                     est_seconds += block.sets * dur_sec + (block.sets - 1) * rest_seconds
                 else:
-                    ex_order = counter.next()
-                    ex_step = create_strength_timed_step(
-                        category=category,
-                        step_order=ex_order,
-                        duration_seconds=dur_sec,
-                        exercise_name=exercise_name,
-                        weight_kg=block.weight_kg,
-                        description=block.description,
-                    )
                     group = create_repeat_group(block.sets, [ex_step], group_order)
                     est_seconds += block.sets * dur_sec
                 compiled.append(group)

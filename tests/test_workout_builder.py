@@ -209,7 +209,8 @@ def test_compile_strength_reps_zero_rest_and_timed_plank() -> None:
     # First block had rest=0m (2 stepOrders: group=1, exercise=2), so second block starts at 3 with no gap
     assert steps[0]["stepOrder"] == 1
     assert len(steps[0]["workoutSteps"]) == 1
-    assert steps[0]["workoutSteps"][0]["weightValue"] == 70000.0
+    assert steps[0]["workoutSteps"][0]["weightValue"] == 70.0
+    assert steps[0]["workoutSteps"][0]["weightUnit"]["unitKey"] == "kilogram"
     assert steps[1]["stepOrder"] == 3
     assert steps[1]["skipLastRestStep"] is True
 
