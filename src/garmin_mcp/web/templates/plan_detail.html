@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}{{ detail.plan.name }} | Splitline Garmin MCP{% endblock %}
+{% block content %}
+<a href="/" class="back-link">&larr; Back to Settings</a>
+
+<section class="card">
+    <div class="card-head">
+        <div>
+            <h1 class="plan-title">{{ detail.plan.name }}</h1>
+            <p class="desc">
+                <code class="mono">plan_id={{ detail.plan.id }}</code> &middot; <code class="mono">{{ detail.plan.slug }}</code>
+                {% if detail.plan.description %}<br>{{ detail.plan.description }}{% endif %}
+            </p>
+        </div>
+        <div class="badges">
+            <span class="badge {% if detail.plan.status == 'pushed' %}ok{% elif detail.plan.status == 'partial' %}danger{% else %}warn{% endif %}">{{ detail.plan.status }}</span>
+            {% if detail.has_pending_changes %}
+                <span class="badge sky">Pending Changes</span>
+            {% else %}
+                <span class="badge ok">No Local Changes</span>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if detail.has_pending_changes %}
+        <div class="well">
+            <div class="micro-label">Pending Changes to Apply on Push</div>
+            <ul class="diff-list">
+                {% for act in detail.diff.actions %}
+                    {% if act.action != 'unchanged' %}
+                        <li class="diff-item">
+                            <span class="badge {% if act.action == 'delete' %}danger{% elif act.action == 'create' %}ok{% else %}sky{% endif %}">{{ act.action }}</span>
+                            <span class="strong">{{ act.name }}</span>
+                            <span class="muted mono">{{ act.scheduled_date or 'Unscheduled' }}</span>
+                            {% if act.previous_date and act.previous_date != act.scheduled_date %}
+                                <span class="muted mono">(was {{ act.previous_date }})</span>
+                            {% endif %}
+                        </li>
+                    {% endif %}
+                {% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+
+    <div class="well">
+        <div class="between">
+            {% if detail.pending_deletes %}
+                <button type="button" class="btn primary" data-confirm-open="confirm-push" {% if not auth.authenticated %}disabled title="Sign in to Garmin Connect first"{% endif %}>
+                    Sync Changes to Garmin Connect ({{ detail.pending_deletes|length }} delete)
+                </button>
+            {% else %}
+                <form method="post" action="/plans/{{ detail.plan.id }}/push">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn primary" {% if not auth.authenticated %}disabled title="Sign in to Garmin Connect first"{% endif %}>
+                        {{ 'Sync Changes to Garmin Connect' if detail.plan.status in ['pushed', 'partial'] else 'Push Plan to Garmin Connect' }}
+                    </button>
+                </form>
+            {% endif %}
+
+            <button type="button" class="btn danger" data-confirm-open="confirm-delete">Remove from Garmin</button>
+        </div>
+
+        {% if detail.pending_deletes %}
+            <div id="confirm-push" class="confirm-bar hidden">
+                <span>This sync will delete {{ detail.pending_deletes|length }} workout(s) from Garmin Connect.</span>
+                <div class="row">
+                    <button type="button" class="btn sm" data-confirm-close="confirm-push">Cancel</button>
+                    <form method="post" action="/plans/{{ detail.plan.id }}/push">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <button type="submit" class="btn primary sm">Confirm Sync</button>
+                    </form>
+                </div>
+            </div>
+        {% endif %}
+
+        <div id="confirm-delete" class="confirm-bar hidden">
+            <span>Remove workouts tracked under this plan from Garmin Connect?</span>
+            <form method="post" action="/plans/{{ detail.plan.id }}/delete" class="row">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <label class="check-label">
+                    <input type="checkbox" name="keep_past" value="true" checked>
+                    Keep past dates
+                </label>
+                <button type="button" class="btn sm" data-confirm-close="confirm-delete">Cancel</button>
+                <button type="submit" class="btn danger-solid sm">Confirm Remove</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Workout</th>
+                    <th>Sport</th>
+                    <th>Est.</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for w in detail.workouts %}
+                    <tr>
+                        <td class="mono">{{ w.scheduled_date or 'Unscheduled' }}</td>
+                        <td>
+                            <div class="strong">
+                                {{ w.name }}
+                                <span class="muted mono">({{ w.workout_key }})</span>
+                            </div>
+                            {% if w.warnings %}
+                                <div class="badges mt-xs">
+                                    {% for warn in w.warnings %}
+                                        <span class="badge warn">{{ warn }}</span>
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+                            {% if w.last_error %}
+                                <div class="err-text">{{ w.last_error }}</div>
+                            {% endif %}
+                            <ul class="steps">
+                                {% for line in w.steps_preview %}
+                                    <li>{{ line }}</li>
+                                {% endfor %}
+                            </ul>
+                        </td>
+                        <td><span class="badge">{{ w.sport }}</span></td>
+                        <td class="muted mono">{{ w.estimated_duration }}</td>
+                        <td>
+                            <span class="badge {% if w.ledger_status == 'pushed' %}ok{% elif w.ledger_status in ['failed', 'delete_failed'] %}danger{% else %}warn{% endif %}">{{ w.ledger_status }}</span>
+                            {% if w.garmin_workout_id %}
+                                <div class="muted mono mt-xs">id {{ w.garmin_workout_id }}</div>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

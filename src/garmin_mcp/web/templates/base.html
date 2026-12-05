@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Splitline Garmin MCP{% endblock %}</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <script src="/static/theme-init.js"></script>
+    <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="topbar">
+    <div class="topbar-inner">
+        <a href="/" class="brand">
+            <svg viewBox="0 0 64 64" fill="none" class="brand-mark" aria-hidden="true">
+                <rect width="64" height="64" rx="14" class="mark-bg"></rect>
+                <path d="M12 41L23 41L29 22L36 44L42 29L52 29" stroke="#10B981" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"></path>
+                <circle cx="52" cy="29" r="3.5" class="mark-dot"></circle>
+            </svg>
+            <span class="brand-title">Splitline <span class="brand-sep">/</span> Garmin MCP</span>
+            <span class="brand-sub">v{{ version }}</span>
+        </a>
+
+        <div class="top-actions">
+            <button type="button" class="btn sm" id="theme-toggle">Auto</button>
+        </div>
+    </div>
+</header>
+
+<main class="container">
+    {% if flash %}
+        <div class="alert {{ flash.kind }}" role="status" aria-live="polite">
+            <div>{{ flash.text }}</div>
+            {% if flash.new_token %}
+                <div class="token-reveal">
+                    <div class="micro-label token-reveal-label">One-Time Bearer Token Reveal</div>
+                    <div class="token-reveal-row">
+                        <code id="revealed-token" class="token-value">{{ flash.new_token }}</code>
+                        <button type="button" class="btn primary" data-copy-target="revealed-token">Copy Token</button>
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    {% block content %}{% endblock %}
+</main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

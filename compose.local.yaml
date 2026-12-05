@@ -1,0 +1,7 @@
+# Local source-build override:
+#   docker compose -f compose.yaml -f compose.local.yaml up -d --build
+
+services:
+    garmin-mcp:
+        image: splitline-garmin-mcp:local
+        build: .

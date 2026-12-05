@@ -1,0 +1,171 @@
+name: docker-publish
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*.*.*'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-publish-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  test:
+    name: CI Checks
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Run quality checks
+        run: |
+          uv run --locked ruff check src tests
+          uv run --locked mypy src tests
+          uv run --locked pytest -v
+
+  docker:
+    name: Build & Publish Container
+    needs: test
+    if: ${{ always() && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up QEMU
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          flavor: |
+            latest=auto
+          tags: |
+            type=raw,value=edge,enable={{is_default_branch}}
+            type=sha,prefix=sha-,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+
+      - name: Determine application version
+        id: app_version
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "value=${GITHUB_REF_NAME}" >> "${GITHUB_OUTPUT}"
+          elif [[ "${GITHUB_REF}" == "refs/heads/main" ]]; then
+            echo "value=edge-${GITHUB_SHA::7}" >> "${GITHUB_OUTPUT}"
+          else
+            SHA="${PR_HEAD_SHA:-${GITHUB_SHA}}"
+            echo "value=dev-${SHA::7}" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: ${{ startsWith(github.ref, 'refs/tags/v') && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APP_VERSION=${{ steps.app_version.outputs.value }}
+          cache-from: type=gha
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max' || '' }}
+
+  release:
+    name: Publish GitHub Release
+    needs: docker
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Create GitHub Release if missing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          REGISTRY: ${{ env.REGISTRY }}
+        run: |
+          if gh release view "${TAG}" --repo "${REPO}" >/dev/null 2>&1; then
+            echo "GitHub Release ${TAG} already exists; skipping."
+            exit 0
+          fi
+
+          VERSION="${TAG#v}"
+          IMAGE_LINE="**Docker Image:** \`${REGISTRY}/${REPO,,}:${VERSION}\`"
+          NL=$'\n\n'
+
+          NOTES="$(gh api "repos/${REPO}/releases/generate-notes" \
+            -f tag_name="${TAG}" \
+            --jq '.body' || true)"
+
+          if [[ -z "${NOTES}" ]]; then
+            NOTES="${IMAGE_LINE}"
+          elif [[ "${NOTES}" == *"**Full Changelog**:"* ]]; then
+            NOTES="${NOTES/\*\*Full Changelog\*\*:/${IMAGE_LINE}${NL}**Full Changelog**:}"
+          else
+            NOTES="${NOTES}${NL}${IMAGE_LINE}"
+          fi
+
+          EXTRA_ARGS=(--latest)
+          if [[ "${TAG}" == *-* ]]; then
+            EXTRA_ARGS=(--prerelease)
+          fi
+
+          printf '%s\n' "${NOTES}" | gh release create "${TAG}" \
+            --repo "${REPO}" \
+            --title "${TAG}" \
+            --verify-tag \
+            "${EXTRA_ARGS[@]}" \
+            --notes-file -

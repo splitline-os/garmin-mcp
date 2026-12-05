@@ -1,0 +1,443 @@
+{% extends "base.html" %}
+{% block title %}Settings | Splitline Garmin MCP{% endblock %}
+{% block content %}
+<div class="page-head">
+    <h1>Garmin MCP</h1>
+    <p>Sign in to Garmin Connect and connect AI clients to stage, review, and send structured workouts.</p>
+</div>
+
+<section class="card">
+    <div class="card-head">
+        <div>
+            <div class="card-title-row">
+                <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <h2>Garmin Connect Session</h2>
+            </div>
+            <p class="desc">Passwords are never written to disk. Auto-refreshing OAuth tokens are stored under <code class="mono">/data/garmin_tokens</code>.</p>
+        </div>
+        <div class="badges">
+            {% if auth.authenticated %}
+                <span class="badge ok"><span class="dot"></span>Connected</span>
+                <span class="badge">{{ 'garmin.cn' if auth.is_cn else 'garmin.com' }}</span>
+            {% else %}
+                <span class="badge warn"><span class="dot"></span>Not Signed In</span>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if mfa %}
+        <div class="well">
+            <div class="between mb-sm">
+                <span class="micro-label">Two-Factor Verification</span>
+                {% if mfa.method or mfa.flow %}
+                    <span class="badge">{{ mfa.method or 'email' }}{% if mfa.flow %} &middot; {{ mfa.flow }}{% endif %}</span>
+                {% endif %}
+            </div>
+            <form method="post" action="/auth/mfa">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="form-grid form-grid-narrow">
+                    <div class="field">
+                        <label for="mfa_code">6-Digit MFA Code</label>
+                        <input id="mfa_code" name="mfa_code" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" required autofocus>
+                    </div>
+                    <div class="field">
+                        <label for="mfa_method">MFA Method</label>
+                        <select id="mfa_method" name="mfa_method">
+                            <option value="auto" selected>Auto ({{ mfa.method or 'email' }})</option>
+                            <option value="email">Email</option>
+                            <option value="sms">SMS</option>
+                            <option value="app">Authenticator App</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="row">
+                    <button type="submit" class="btn primary">Verify &amp; Save Session</button>
+                </div>
+            </form>
+            <form method="post" action="/auth/mfa/cancel" class="mt-sm">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn sm">Cancel MFA</button>
+            </form>
+        </div>
+    {% elif auth.authenticated %}
+        <div class="well">
+            <div class="between">
+                <div>
+                    <div class="micro-label">Saved Session</div>
+                    <div class="mt-xs strong">
+                        {{ auth.full_name or auth.display_name or 'Garmin Connect Account' }}
+                    </div>
+                    <div class="muted mono mt-xs">
+                        {% if auth.display_name %}{{ auth.display_name }} &middot; {% endif %}Verified {{ auth.last_verified_at[:19].replace('T', ' ') + ' UTC' if auth.last_verified_at else 'Never' }}
+                    </div>
+                </div>
+                <div class="row">
+                    <form method="post" action="/auth/test">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <button type="submit" class="btn">Test Connection</button>
+                    </form>
+                    <button type="button" class="btn danger" data-confirm-open="confirm-disconnect">Disconnect</button>
+                </div>
+            </div>
+
+            <div id="confirm-disconnect" class="confirm-bar hidden">
+                <span>Remove the local Garmin token file? You will need to sign in again to sync workouts.</span>
+                <div class="row">
+                    <button type="button" class="btn sm" data-confirm-close="confirm-disconnect">Cancel</button>
+                    <form method="post" action="/auth/disconnect">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <button type="submit" class="btn danger-solid sm">Confirm Disconnect</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    {% else %}
+        <div class="mt-md">
+            <div class="seg-tabs" role="tablist" aria-label="Garmin authentication methods">
+                <button type="button" class="seg-tab active" role="tab" aria-selected="true" data-tab-group="auth" data-tab-key="login">Sign In</button>
+                <button type="button" class="seg-tab" role="tab" aria-selected="false" data-tab-group="auth" data-tab-key="import">Import Tokens (VPS)</button>
+            </div>
+        </div>
+
+        <div id="auth-login" class="tab-panel active well" data-panel-group="auth">
+            <form method="post" action="/auth/login">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="email">Garmin Connect Email</label>
+                        <input id="email" name="email" type="email" autocomplete="username" placeholder="you@example.com" required>
+                    </div>
+                    <div class="field">
+                        <label for="password">Password</label>
+                        <input id="password" name="password" type="password" autocomplete="current-password" required>
+                    </div>
+                </div>
+                <div class="between mt-xs">
+                    <div class="select-region">
+                        <select id="region" name="region" aria-label="Garmin Region">
+                            <option value="com" selected>International (garmin.com)</option>
+                            <option value="cn">China (garmin.cn)</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn primary">Sign In to Garmin Connect</button>
+                </div>
+            </form>
+        </div>
+
+        <div id="auth-import" class="tab-panel well" data-panel-group="auth">
+            <p class="muted mb-sm">
+                If Cloudflare rate-limits login from a cloud VPS IP, run <code class="inline-code">garmin-mcp login --export</code> on your laptop and paste the JSON here.
+            </p>
+            <form method="post" action="/auth/import">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="field">
+                    <label for="token_json">garmin_tokens.json</label>
+                    <textarea id="token_json" name="token_json" rows="4" placeholder='{"di_token": "...", "di_refresh_token": "...", "di_client_id": "..."}' required></textarea>
+                </div>
+                <div class="between">
+                    <div class="select-region">
+                        <select id="import_region" name="region" aria-label="Garmin Region">
+                            <option value="com" selected>International (garmin.com)</option>
+                            <option value="cn">China (garmin.cn)</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn primary">Verify &amp; Import Tokens</button>
+                </div>
+            </form>
+        </div>
+    {% endif %}
+</section>
+
+<section class="card">
+    <div class="card-head">
+        <div>
+            <div class="card-title-row">
+                <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8" y2="16"/><line x1="16" y1="16" x2="16" y2="16"/></svg>
+                <h2>MCP Server (AI Clients)</h2>
+            </div>
+            <p class="desc">Connect OpenCode, Claude Code, Cursor, or VS Code over Streamable HTTP or Docker stdio.</p>
+        </div>
+
+        <div class="badges">
+            {% if mcp.writes_enabled %}
+                <span class="badge sky">MCP Writes: Enabled</span>
+            {% else %}
+                <span class="badge warn">MCP Writes: Staged Only</span>
+            {% endif %}
+            {% if not mcp.enabled %}
+                <span class="badge">Disabled (Env)</span>
+            {% elif mcp.web_enabled and mcp.has_token %}
+                <span class="badge ok"><span class="dot"></span>HTTP Active</span>
+            {% elif mcp.web_enabled %}
+                <span class="badge warn"><span class="dot"></span>HTTP Needs Token</span>
+            {% else %}
+                <span class="badge">Stdio Only</span>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="well-grid">
+        <div class="well">
+            <div class="between">
+                <span class="micro-label">Streamable HTTP Endpoint</span>
+                <button type="button" class="btn sm" data-copy="{{ mcp.endpoint_url }}">Copy</button>
+            </div>
+            <div class="mono endpoint-val">{{ mcp.endpoint_url }}</div>
+            <div class="muted mt-xs">Bearer-authenticated &middot; rate limited to {{ mcp.rate_limit_per_minute }} req/min.</div>
+        </div>
+
+        <div class="well">
+            <div class="between">
+                <span class="micro-label">Stdio Command (Docker)</span>
+                <button type="button" class="btn sm" data-copy="docker exec -i splitline-garmin-mcp garmin-mcp stdio">Copy</button>
+            </div>
+            <div class="mono endpoint-val">docker exec -i splitline-garmin-mcp garmin-mcp stdio</div>
+            <div class="muted mt-xs">Local dev: <code class="mono">uv run garmin-mcp stdio</code></div>
+        </div>
+    </div>
+
+    <div class="well">
+        <div class="between">
+            <div>
+                <div class="strong">HTTP Endpoint</div>
+                <div class="muted mt-xs">
+                    {% if not mcp.web_ceiling_open %}
+                        Locked OFF by server environment (<code class="mono">MCP_ENABLED</code> / <code class="mono">MCP_WEB_ENABLED</code>).
+                    {% else %}
+                        Expose the Streamable HTTP server at <code class="mono">/mcp</code>. Disabling returns HTTP 404 immediately.
+                    {% endif %}
+                </div>
+            </div>
+            <form method="post" action="/mcp-settings/toggle">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="web_enabled" value="{{ 'false' if mcp.web_enabled else 'true' }}">
+                <button
+                    type="submit"
+                    role="switch"
+                    aria-checked="{{ 'true' if mcp.web_enabled else 'false' }}"
+                    class="switch-btn {% if mcp.web_enabled %}on{% endif %}"
+                    {% if not mcp.web_ceiling_open %}disabled{% endif %}
+                    title="Toggle MCP HTTP endpoint"
+                >
+                    <span class="switch-knob"></span>
+                </button>
+            </form>
+        </div>
+
+        <div class="between well-sep">
+            <div>
+                <div class="strong">Allow MCP Writes to Garmin</div>
+                <div class="muted mt-xs">
+                    {% if not mcp.writes_ceiling_open %}
+                        Locked to Staged Only by <code class="mono">GARMIN_WRITE_MODE=staged_only</code>. Push plans from this UI.
+                    {% elif mcp.writes_enabled %}
+                        Enabled: AI clients holding the Bearer token can push staged plans and run Garmin write tools.
+                    {% else %}
+                        Staged Only: AI clients can read and stage plans; pushing to Garmin requires clicking Push here.
+                    {% endif %}
+                </div>
+            </div>
+            <form method="post" action="/mcp-settings/writes">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="writes_enabled" value="{{ 'false' if mcp.writes_enabled else 'true' }}">
+                <button
+                    type="submit"
+                    role="switch"
+                    aria-checked="{{ 'true' if mcp.writes_enabled else 'false' }}"
+                    class="switch-btn {% if mcp.writes_enabled %}on{% endif %}"
+                    {% if not mcp.writes_ceiling_open %}disabled{% endif %}
+                    title="Toggle MCP write access to Garmin"
+                >
+                    <span class="switch-knob"></span>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div class="well">
+        <div class="between">
+            <div>
+                <div class="strong">Bearer Token</div>
+                {% if mcp.has_token %}
+                    <div class="row mt-xs">
+                        <code class="inline-code">{{ mcp.token_preview }}</code>
+                        {% if mcp.token_managed_by_env %}
+                            <span class="muted">Managed by <code class="mono">MCP_TOKEN</code> env</span>
+                        {% elif mcp.token_created_at %}
+                            <span class="muted mono">Created {{ mcp.token_created_at[:16].replace('T', ' ') }} UTC</span>
+                        {% endif %}
+                    </div>
+                {% else %}
+                    <div class="warn-text">
+                        No token configured. <code class="mono">/mcp</code> returns 401 until you generate a token or set <code class="mono">MCP_TOKEN</code>.
+                    </div>
+                {% endif %}
+                {% if mcp.token_is_weak %}
+                    <div class="warn-text">
+                        Your <code class="mono">MCP_TOKEN</code> is shorter than 32 characters. Use a high-entropy secret (for example, <code class="mono">openssl rand -hex 24</code>).
+                    </div>
+                {% endif %}
+            </div>
+
+            {% if not mcp.token_managed_by_env %}
+                <div class="row">
+                    {% if mcp.has_token %}
+                        <button type="button" class="btn primary" data-confirm-open="confirm-rotate">Rotate Token</button>
+                        <button type="button" class="btn danger" data-confirm-open="confirm-revoke">Revoke</button>
+                    {% else %}
+                        <form method="post" action="/mcp-settings/token/rotate">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <button type="submit" class="btn primary">Generate Token</button>
+                        </form>
+                    {% endif %}
+                </div>
+            {% endif %}
+        </div>
+
+        {% if mcp.has_token and not mcp.token_managed_by_env %}
+            <div id="confirm-rotate" class="confirm-bar hidden">
+                <span>Rotating immediately invalidates the existing token. Connected HTTP clients will need the new token.</span>
+                <div class="row">
+                    <button type="button" class="btn sm" data-confirm-close="confirm-rotate">Cancel</button>
+                    <form method="post" action="/mcp-settings/token/rotate">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <button type="submit" class="btn primary sm">Confirm Rotate</button>
+                    </form>
+                </div>
+            </div>
+
+            <div id="confirm-revoke" class="confirm-bar hidden">
+                <span>Revoking removes the stored token and causes /mcp to reject all HTTP requests with 401.</span>
+                <div class="row">
+                    <button type="button" class="btn sm" data-confirm-close="confirm-revoke">Cancel</button>
+                    <form method="post" action="/mcp-settings/token/revoke">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <button type="submit" class="btn danger-solid sm">Confirm Revoke</button>
+                    </form>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+
+    <div class="divider">
+        <div class="between">
+            <span class="micro-label">Client Setup Snippets</span>
+            <div class="seg-tabs" role="tablist" aria-label="MCP client setup snippets">
+                <button type="button" class="seg-tab active" role="tab" aria-selected="true" data-tab-group="snip" data-tab-key="opencode">OpenCode</button>
+                <button type="button" class="seg-tab" role="tab" aria-selected="false" data-tab-group="snip" data-tab-key="claude">Claude / Cursor</button>
+                <button type="button" class="seg-tab" role="tab" aria-selected="false" data-tab-group="snip" data-tab-key="vscode">VS Code</button>
+                <button type="button" class="seg-tab" role="tab" aria-selected="false" data-tab-group="snip" data-tab-key="docker">Docker Stdio</button>
+                <button type="button" class="seg-tab" role="tab" aria-selected="false" data-tab-group="snip" data-tab-key="local">Local Dev</button>
+            </div>
+        </div>
+
+        {% set snippet_labels = {
+            'opencode': 'OpenCode (opencode.json, Splitline + Garmin combined)',
+            'claude': 'Claude Code (.mcp.json) & Cursor (.cursor/mcp.json)',
+            'vscode': 'VS Code (.vscode/mcp.json)',
+            'docker': 'Claude Desktop & local CLI (Docker exec)',
+            'local': 'Local Python development (stdio)'
+        } %}
+        {% for key, snippet in mcp.snippets.items() %}
+            <div id="snip-{{ key }}" class="tab-panel {% if key == 'opencode' %}active{% endif %}" data-panel-group="snip">
+                <div class="snippet-box">
+                    <div class="snippet-head">
+                        <span>{{ snippet_labels[key] }}</span>
+                        <button type="button" class="btn sm" data-copy-target="code-{{ key }}">Copy JSON</button>
+                    </div>
+                    <pre id="code-{{ key }}"><code>{{ snippet }}</code></pre>
+                </div>
+            </div>
+        {% endfor %}
+
+        <div class="notes-list">
+            <p>Claude Desktop does not support fixed <code class="mono">Authorization: Bearer</code> headers on remote HTTP servers; use the Docker Stdio command or <code class="mono">mcp-remote</code>.</p>
+            <p>ChatGPT web connectors require OAuth 2.1 over public HTTPS and are out of scope for this self-hosted Bearer-token server.</p>
+        </div>
+    </div>
+</section>
+
+<section class="card">
+    <div class="card-head">
+        <div>
+            <h2>Staged &amp; Synced Plans</h2>
+            <p class="desc">Review drafts and workout changes sent to Garmin Connect. Tracks Garmin template and schedule IDs for updates and removal.</p>
+        </div>
+        <span class="badge">{{ plans|length }} tracked</span>
+    </div>
+
+    {% if plans %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Plan</th>
+                        <th>Status</th>
+                        <th>Updated</th>
+                        <th>Last Pushed</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for plan in plans %}
+                        <tr>
+                            <td>
+                                <a href="/plans/{{ plan.id }}" class="strong">{{ plan.name }}</a>
+                                <div class="muted mono">#{{ plan.id }} &middot; {{ plan.slug }}</div>
+                            </td>
+                            <td>
+                                <span class="badge {% if plan.status == 'pushed' %}ok{% elif plan.status == 'partial' %}danger{% else %}warn{% endif %}">{{ plan.status }}</span>
+                            </td>
+                            <td class="muted mono">{{ plan.updated_at[:16].replace('T', ' ') }}</td>
+                            <td class="muted mono">{{ plan.pushed_at[:16].replace('T', ' ') if plan.pushed_at else 'Never' }}</td>
+                            <td class="td-right">
+                                <a href="/plans/{{ plan.id }}" class="btn sm">Review</a>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="well">
+            <span class="muted">No plans staged yet.</span>
+        </div>
+    {% endif %}
+</section>
+
+{% if audit %}
+<section class="card">
+    <div class="card-head">
+        <div>
+            <h2>Activity Log</h2>
+            <p class="desc">Recent authentication, staging, and Garmin Connect write operations.</p>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Time (UTC)</th>
+                    <th>Source</th>
+                    <th>Action</th>
+                    <th>Summary</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for entry in audit %}
+                    <tr>
+                        <td class="muted mono">{{ entry.timestamp[:19].replace('T', ' ') }}</td>
+                        <td><span class="badge">{{ entry.source }}</span></td>
+                        <td class="mono">{{ entry.action }}</td>
+                        <td>
+                            {% if not entry.success %}<span class="badge danger">failed</span> {% endif %}
+                            {{ entry.summary }}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+{% endblock %}

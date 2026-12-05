@@ -1,0 +1,44 @@
+# Splitline Garmin MCP: Self-Hosting Docker Compose Template
+#
+# Quick start:
+#   cp .env.example .env
+#   docker compose up -d
+#   # Open http://localhost:8081 to sign in to Garmin Connect and generate an MCP token.
+#
+# Local build from source:
+#   docker compose -f compose.yaml -f compose.local.yaml up -d --build
+#
+# Security: Serves plain HTTP on port 8081. Bind loopback only (127.0.0.1:8081:8081)
+# for a host-local reverse proxy, or remove `ports:` entirely behind a containerized
+# proxy on a shared internal Docker network. Protect `/` behind upstream auth and
+# exempt only `/mcp` (which enforces its own fail-closed Bearer token).
+
+services:
+    garmin-mcp:
+        image: ghcr.io/splitline-php/garmin-mcp:latest
+        container_name: splitline-garmin-mcp
+        restart: unless-stopped
+        ports:
+            - '127.0.0.1:8081:8081'
+        environment:
+            APP_URL: ${APP_URL:-http://localhost:8081}
+            SPLITLINE_URL: ${SPLITLINE_URL:-http://localhost:8080}
+            TIMEZONE: ${TIMEZONE:-UTC}
+            TZ: ${TIMEZONE:-UTC}
+            DATA_DIR: /data
+            # enabled (default) or staged_only (hard ceiling; push manually from Web UI)
+            GARMIN_WRITE_MODE: ${GARMIN_WRITE_MODE:-enabled}
+            GARMIN_WRITE_PACING_MS: ${GARMIN_WRITE_PACING_MS:-500}
+            MCP_ENABLED: ${MCP_ENABLED:-true}
+            MCP_WEB_ENABLED: ${MCP_WEB_ENABLED:-true}
+            MCP_TOKEN: ${MCP_TOKEN:-}
+            # List exact trusted origins only; never use *
+            MCP_ALLOWED_ORIGINS: ${MCP_ALLOWED_ORIGINS:-}
+            MCP_RATE_LIMIT: ${MCP_RATE_LIMIT:-120}
+            TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+            SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-false}
+        volumes:
+            - garmin_mcp_data:/data
+
+volumes:
+    garmin_mcp_data:

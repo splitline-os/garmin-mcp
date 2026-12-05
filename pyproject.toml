@@ -1,0 +1,62 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "splitline-garmin-mcp"
+version = "0.1.0"
+description = "Self-hosted Garmin Connect workout and training-plan MCP server for Splitline."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.12"
+authors = [{ name = "Splitline contributors" }]
+keywords = ["garmin", "mcp", "splitline", "workouts", "training-plans"]
+dependencies = [
+    "anyio>=4.9,<5",
+    "garminconnect[workout]>=0.3.21,<0.4",
+    "jinja2>=3.1,<4",
+    "mcp>=2.3,<3",
+    "pydantic>=2.10,<3",
+    "python-multipart>=0.0.20",
+    "starlette>=0.46,<2",
+    "uvicorn>=0.34,<1",
+]
+
+[project.scripts]
+garmin-mcp = "garmin_mcp.cli:main"
+
+[dependency-groups]
+dev = [
+    "mypy>=1.15",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.26",
+    "ruff>=0.11",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/garmin_mcp"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unused_ignores = true
+disallow_untyped_defs = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["garminconnect", "garminconnect.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
