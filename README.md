@@ -1,6 +1,6 @@
 # Splitline Garmin MCP
 
-Self-hosted Garmin Connect workout and training-plan MCP server and setup Web UI built on [`python-garminconnect`](https://github.com/cyberjunky/python-garminconnect), designed as a companion to [Splitline](https://github.com/splitline-php/splitline).
+Self-hosted Garmin Connect workout and training-plan MCP server and setup Web UI built on [`python-garminconnect`](https://github.com/cyberjunky/python-garminconnect), designed as a companion to [Splitline](https://github.com/splitline-os/splitline).
 
 - **Splitline MCP (read-only)** handles your historical activities, PMC training load (CTL/ATL/TSB/ACWR), HRV/sleep trends, aerobic decoupling, HR zones, and best efforts via Garmin's official Personal API.
 - **Splitline Garmin MCP (this repo)** stages, previews, pushes, updates, and removes structured **Running, Cycling, Swimming, and Strength** workouts on your Garmin Connect calendar so they sync to your watch.
@@ -27,8 +27,8 @@ Self-hosted Garmin Connect workout and training-plan MCP server and setup Web UI
 ## Quick Start (Docker Compose)
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/splitline-php/garmin-mcp/main/compose.yaml
-curl -fsSLO https://raw.githubusercontent.com/splitline-php/garmin-mcp/main/.env.example
+curl -fsSLO https://raw.githubusercontent.com/splitline-os/garmin-mcp/main/compose.yaml
+curl -fsSLO https://raw.githubusercontent.com/splitline-os/garmin-mcp/main/.env.example
 cp .env.example .env
 docker compose up -d
 ```
@@ -48,7 +48,7 @@ docker compose -f compose.yaml -f compose.local.yaml up -d --build
 If Cloudflare rate-limits login from a cloud VPS IP, sign in once on your laptop (nothing is left on disk unless `DATA_DIR` is set) and paste the printed JSON into the **Import Tokens (VPS)** tab:
 
 ```bash
-uvx --from "git+https://github.com/splitline-php/garmin-mcp@v0.1.0" garmin-mcp login --export
+uvx --from "git+https://github.com/splitline-os/garmin-mcp@v0.1.0" garmin-mcp login --export
 ```
 
 ### Pairing with Splitline (`opencode.json`)

@@ -18,7 +18,7 @@ FROM python:3.12-slim-bookworm AS runtime
 
 LABEL org.opencontainers.image.title="Splitline Garmin MCP" \
       org.opencontainers.image.description="Self-hosted Garmin Connect workout and training-plan MCP server for Splitline." \
-      org.opencontainers.image.source="https://github.com/splitline-php/garmin-mcp" \
+      org.opencontainers.image.source="https://github.com/splitline-os/garmin-mcp" \
       org.opencontainers.image.licenses="MIT"
 
 RUN apt-get update \

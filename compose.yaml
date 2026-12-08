@@ -15,7 +15,7 @@
 
 services:
     garmin-mcp:
-        image: ghcr.io/splitline-php/garmin-mcp:latest
+        image: ghcr.io/splitline-os/garmin-mcp:latest
         container_name: splitline-garmin-mcp
         restart: unless-stopped
         ports:
