@@ -110,6 +110,20 @@ def register_workout_tools(server: MCPServer, service: WorkoutService) -> None:
         return {"query": query, "count": len(matches), "exercises": matches}
 
     @server.tool(
+        name="get-activity-exercise-sets",
+        title="Get Strength Activity Exercise Sets",
+        description=(
+            "Fetch the detailed exercise sets (movements, set type, reps, weight in kg, duration) "
+            "recorded on the watch for a Garmin Connect strength activity_id."
+        ),
+        annotations=_READ_ONLY,
+    )
+    async def get_activity_exercise_sets(
+        activity_id: Annotated[int, Field(ge=1)],
+    ) -> dict[str, Any]:
+        return await service.get_activity_exercise_sets(activity_id)
+
+    @server.tool(
         name="stage-plan",
         title="Stage & Preview Training Plan",
         description=(
@@ -166,12 +180,16 @@ def register_workout_tools(server: MCPServer, service: WorkoutService) -> None:
         description=(
             "Sync a staged training plan to Garmin Connect: creates new templates, updates modified workouts in place, "
             "reschedules moved dates, and deletes sessions removed from the plan. "
+            "Optionally set send_to_devices=True to immediately queue scheduled workouts to synced watches. "
             "Call this only after showing the stage-plan preview and diff to the athlete and receiving approval."
         ),
         annotations=_WRITE_DESTRUCTIVE,
     )
-    async def push_plan(plan_id: Annotated[int, Field(ge=1)]) -> dict[str, Any]:
-        return await service.push_plan(plan_id, source="mcp")
+    async def push_plan(
+        plan_id: Annotated[int, Field(ge=1)],
+        send_to_devices: bool = False,
+    ) -> dict[str, Any]:
+        return await service.push_plan(plan_id, source="mcp", send_to_devices=send_to_devices)
 
     @server.tool(
         name="unschedule-workout",

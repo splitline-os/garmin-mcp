@@ -10,12 +10,9 @@ import anyio
 from ...config import Settings
 from ...db import LedgerItem, PlanConflictError, PlanRecord, StateStore
 from ...garmin.client import GarminApiError, GarminGateway, GarminNotFoundError
+from .. import WriteBlockedError as WriteBlockedError
 from .builder import CompiledWorkout, compile_workout, format_duration_human
 from .schemas import PlanSpec
-
-
-class WriteBlockedError(PermissionError):
-    """Raised when a Garmin write is blocked by write-mode policy."""
 
 
 class PlanNotFoundError(LookupError):
@@ -145,6 +142,47 @@ class WorkoutService:
                 }
             )
         return trimmed
+
+    async def get_activity_exercise_sets(self, activity_id: int) -> dict[str, Any]:
+        raw = await self._gateway.get_activity_exercise_sets(activity_id)
+        raw_sets = raw.get("exerciseSets") if isinstance(raw, dict) else None
+        sets: list[dict[str, Any]] = []
+        if isinstance(raw_sets, list):
+            for idx, entry in enumerate(raw_sets, start=1):
+                if not isinstance(entry, dict):
+                    continue
+                weight_g = entry.get("weight")
+                weight_kg = (
+                    round(float(weight_g) / 1000.0, 2)
+                    if isinstance(weight_g, int | float) and not isinstance(weight_g, bool) and weight_g > 0
+                    else None
+                )
+                exercises = entry.get("exercises")
+                ex_names = [
+                    {
+                        "category": ex.get("category"),
+                        "name": ex.get("name"),
+                        "probability": ex.get("probability"),
+                    }
+                    for ex in exercises
+                    if isinstance(ex, dict)
+                ] if isinstance(exercises, list) else []
+                sets.append(
+                    {
+                        "set_index": idx,
+                        "set_type": entry.get("setType"),
+                        "duration_seconds": entry.get("duration"),
+                        "repetition_count": entry.get("repetitionCount"),
+                        "weight_kg": weight_kg,
+                        "start_time": entry.get("startTime"),
+                        "exercises": ex_names,
+                    }
+                )
+        return {
+            "activity_id": activity_id,
+            "set_count": len(sets),
+            "exercise_sets": sets,
+        }
 
     async def get_garmin_workout(self, workout_id: int) -> dict[str, Any]:
         return await self._gateway.get_workout(workout_id)
@@ -406,7 +444,13 @@ class WorkoutService:
             ),
         }
 
-    async def push_plan(self, plan_id: int, *, source: str = "mcp") -> dict[str, Any]:
+    async def push_plan(
+        self,
+        plan_id: int,
+        *,
+        source: str = "mcp",
+        send_to_devices: bool = False,
+    ) -> dict[str, Any]:
         """Push a staged plan to Garmin Connect with per-step ledger checkpointing."""
         plan = self._store.get_plan(plan_id)
         if plan is None or plan.status == "deleted":
@@ -649,12 +693,23 @@ class WorkoutService:
                         details={"results": pushed_results, "errors": errors, "deleted": deleted_count},
                         success=not errors,
                     )
+                    sent_to_devices = False
+                    device_sync_warning: str | None = None
+                    if send_to_devices and not errors:
+                        try:
+                            await self._gateway.send_scheduled_workouts_to_devices()
+                            sent_to_devices = True
+                        except Exception as exc:
+                            device_sync_warning = f"Scheduled workouts saved, but send-to-devices failed: {exc}"
+
                     push_response = {
                         "plan_id": updated_plan.id,
                         "slug": updated_plan.slug,
                         "name": updated_plan.name,
                         "status": updated_plan.status,
                         "pushed_at": updated_plan.pushed_at,
+                        "sent_to_devices": sent_to_devices,
+                        "device_sync_warning": device_sync_warning,
                         "results": pushed_results,
                         "errors": errors,
                     }
