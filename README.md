@@ -85,11 +85,27 @@ uvx --from "git+https://github.com/splitline-os/garmin-mcp@v0.1.0" garmin-mcp lo
 | `get-workout` | Fetch full step details for one workout by `workout_id`. |
 | `list-scheduled-workouts` | Calendar items in a date range, including adaptive Garmin Coach workouts. |
 | `search-strength-exercises` | Search Garmin's strength exercise catalog for valid names and category/exercise pairs. |
+| `get-activity-exercise-sets` | Read recorded strength sets (exercises, reps, weight in kg, duration) for a Garmin activity. |
 | `stage-plan` | Validate, compile, check conflicts, save a new draft locally, and return preview and review URL. |
 | `update-staged-plan` | Revise an existing plan by `plan_id` and generate an updated preview and diff. |
-| `push-plan` | Sync a staged plan to Garmin Connect (create, update in place, reschedule, delete dropped sessions). |
+| `push-plan` | Sync a staged plan to Garmin Connect (with optional `send_to_devices=True` watch sync trigger). |
 | `unschedule-workout` | Preview (`confirm=False`) or remove (`confirm=True`) one calendar entry (`scheduled_workout_id`). |
 | `delete-plan` | Preview (`confirm=False`) or remove (`confirm=True`) a managed plan's workouts (`keep_past` supported). |
+| `list-badge-challenges` | List available, joined (with progress), or completed Garmin badge challenges (filters Connect+ by default). |
+| `get-badge-challenge` | Fetch full details for one badge challenge by `uuid`. |
+| `join-badge-challenge` | Preview (`confirm=False`) or opt in (`confirm=True`) to one or more badge challenges. |
+| `leave-badge-challenge` | Preview (`confirm=False`) or leave (`confirm=True`) a joined badge challenge. |
+| `get-running-physiology` | Lactate threshold, race predictions, training status, 4-week load focus, morning readiness, running tolerance/economy, hill/endurance score, and heat/altitude acclimation. |
+| `get-heart-rate-zones` | Inspect per-sport Garmin heart rate zones and LTHR configuration. |
+| `update-heart-rate-zones` | Preview before/after diff (`confirm=False`) or update (`confirm=True`) heart rate zones for a sport. |
+| `list-gear` | List active/retired shoes and bikes with exact distance (km), wear %, activity count, and defaults. |
+| `get-activity-gear` | List gear linked to a specific Garmin activity. |
+| `assign-activity-gear` | Preview (`confirm=False`) or link/unlink (`confirm=True`) gear on a Garmin activity. |
+| `list-race-events` | Fetch Garmin primary focus race event and upcoming calendar events. |
+| `create-race-event` / `delete-race-event` | Guarded two-step (`confirm=False` → `True`) creation/removal of Garmin race events. |
+| `create-calendar-note` / `delete-calendar-note` | Guarded two-step creation/removal of Garmin Connect calendar day notes. |
+| `list-courses-and-pacepro` / `import-course` | Inspect saved Garmin courses and PacePro pace bands, or import `.fit`/`.gpx`/`.tcx` courses (guarded). |
+| `list-jetlag-trips` / `create-jetlag-trip` / `delete-jetlag-trip` | Inspect or manage Garmin Jet Lag Adviser travel trips (guarded). |
 
 ## Environment Variables
 

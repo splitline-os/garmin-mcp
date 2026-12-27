@@ -9,6 +9,10 @@ from mcp.server.mcpserver import MCPServer
 from .auth.manager import GarminAuthManager
 from .config import Settings
 from .db import StateStore
+from .domains.badges.service import BadgeService
+from .domains.events.service import EventsService
+from .domains.gear.service import GearService
+from .domains.physiology.service import PhysiologyService
 from .domains.workouts.service import WorkoutService
 from .garmin.client import GarminGateway, LiveGarminGateway
 from .mcp.server import create_mcp_server
@@ -23,6 +27,10 @@ class AppContainer:
     auth: GarminAuthManager
     gateway: GarminGateway
     workouts: WorkoutService
+    badges: BadgeService
+    physiology: PhysiologyService
+    gear: GearService
+    events: EventsService
     mcp_server: MCPServer
 
 
@@ -37,12 +45,26 @@ def build_container(
     auth = GarminAuthManager(resolved_settings, store)
     resolved_gateway: GarminGateway = gateway or LiveGarminGateway(auth, resolved_settings)
     workouts = WorkoutService(resolved_settings, store, resolved_gateway)
-    mcp_server = create_mcp_server(workouts)
+    badges = BadgeService(resolved_settings, store, resolved_gateway)
+    physiology = PhysiologyService(resolved_settings, store, resolved_gateway)
+    gear = GearService(resolved_settings, store, resolved_gateway)
+    events = EventsService(resolved_settings, store, resolved_gateway)
+    mcp_server = create_mcp_server(
+        workouts,
+        badges=badges,
+        physiology=physiology,
+        gear=gear,
+        events=events,
+    )
     return AppContainer(
         settings=resolved_settings,
         store=store,
         auth=auth,
         gateway=resolved_gateway,
         workouts=workouts,
+        badges=badges,
+        physiology=physiology,
+        gear=gear,
+        events=events,
         mcp_server=mcp_server,
     )
